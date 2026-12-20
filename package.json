@@ -1,6 +1,7 @@
 {
   "name": "graph-playground",
   "version": "0.0.1",
+  "license": "Unlicense",
   "private": true,
   "description": "Throwaway prototype for the Entra admin consent flow and usage to generate application scoped MS Graph credentials and access the API through .http files",
   "scripts": {
