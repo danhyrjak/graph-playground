@@ -1,0 +1,140 @@
+# Graph playground. Needs the REST Client extension and a filled-in .env.
+# Send "Get token" first, and again when it expires (about an hour).
+# WARNING: REST Client saves every sent request, including the client secret, in its
+# local history (~/.rest-client/history.json). To wipe it: npm run clear-history
+
+@graph = https://graph.microsoft.com/v1.0
+@token = {{auth.response.body.access_token}}
+
+# Set these in .env (see .env.example for the formats)
+@notificationUrl = {{$dotenv NOTIFICATION_URL}}
+@userid = {{$dotenv USER_ID}}
+@messageid = {{$dotenv MESSAGE_ID}}
+
+### ========== Auth ==========
+
+### Get token
+# @name auth
+POST https://login.microsoftonline.com/{{$dotenv TENANT_ID}}/oauth2/v2.0/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials
+&client_id={{$dotenv CLIENT_ID}}
+&client_secret={{$dotenv CLIENT_SECRET}}
+&scope=https://graph.microsoft.com/.default
+
+### ========== Directory ==========
+
+### List users (User.Read.All || User.ReadBasic.All) - application scoped
+GET {{graph}}/users?$top=50
+Authorization: Bearer {{token}}
+
+### List groups (Group.Read.All)
+GET {{graph}}/groups?$top=5
+Authorization: Bearer {{token}}
+
+### Tenant details (Organization.Read.All)
+GET {{graph}}/organization
+Authorization: Bearer {{token}}
+
+### Who am I
+GET {{graph}}/users/{{userid}}
+Authorization: Bearer {{token}}
+
+### ========== Mailboxes (see docs/finding-mailboxes.md) ==========
+
+### List users with an Exchange Online plan: Plan 2, Plan 1 or Kiosk (User.Read.All)
+GET {{graph}}/users
+    ?$count=true
+    &$top=50
+    &$select=id,displayName,userPrincipalName,mail,accountEnabled
+    &$filter=assignedPlans/any(p:p/servicePlanId eq efb87545-963c-4e0d-99df-69c6916d9eb0 and p/capabilityStatus eq 'Enabled') or assignedPlans/any(p:p/servicePlanId eq 9aaf7827-d63c-4b61-89c3-182f06f82e5c and p/capabilityStatus eq 'Enabled') or assignedPlans/any(p:p/servicePlanId eq 4a82b400-a79f-41a4-b4e2-e94f5787b113 and p/capabilityStatus eq 'Enabled')
+Authorization: Bearer {{token}}
+ConsistencyLevel: eventual
+
+### List possible shared mailboxes: sign-in blocked, has an email address (User.Read.All)
+GET {{graph}}/users
+    ?$count=true
+    &$top=50
+    &$select=id,displayName,userPrincipalName,mail,accountEnabled
+    &$filter=accountEnabled eq false and mail ne null and userType eq 'Member'
+Authorization: Bearer {{token}}
+ConsistencyLevel: eventual
+
+### Mailbox type for user: user, shared, room, equipment... (MailboxSettings.Read)
+GET {{graph}}/users/{{userid}}/mailboxSettings/userPurpose
+Authorization: Bearer {{token}}
+
+### List Mail Folders for user (404 if no licence) JSON error
+GET {{graph}}/users/{{userid}}/mailFolders
+Authorization: Bearer {{token}}
+
+### ========== Messages ==========
+
+### Get message (default request)
+GET {{graph}}/users/{{userid}}/messages/{{messageid}}
+Authorization: Bearer {{token}}
+
+### Get message summary (Mail.ReadBasic.All || Mail.Read). isDraft / parentFolderId help filter all-mail notifications
+GET {{graph}}/users/{{userid}}/messages/{{messageid}}
+    ?$select=subject,from,sender,toRecipients,ccRecipients,receivedDateTime,isDraft,isRead,parentFolderId,hasAttachments,internetMessageId,bodyPreview
+Authorization: Bearer {{token}}
+
+### Get full message incl. body and attachment list (Mail.Read - ReadBasic excludes body/attachments)
+GET {{graph}}/users/{{userid}}/messages/{{messageid}}?$expand=attachments($select=id,name,contentType,size,isInline)
+Authorization: Bearer {{token}}
+Prefer: outlook.body-content-type="text"
+
+### Get message internet headers (Mail.Read)
+GET {{graph}}/users/{{userid}}/messages/{{messageid}}?$select=internetMessageHeaders
+Authorization: Bearer {{token}}
+
+### ========== Change notifications ==========
+
+### Subscribe to new messages in user's Inbox (Mail.ReadBasic.All || Mail.Read). Max ~7 days.
+# @name subscribe
+POST {{graph}}/subscriptions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "changeType": "created",
+  "notificationUrl": "{{notificationUrl}}",
+  "resource": "users/{{userid}}/mailFolders('Inbox')/messages",
+  "expirationDateTime": "{{$datetime iso8601 2 d}}",
+  "clientState": "graph-playground-secret"
+}
+
+### Subscribe to new messages in ALL of user's folders (Mail.ReadBasic.All || Mail.Read). Max ~7 days.
+# Covers everything: Inbox, Junk Email, rule-moved and custom folders, but ALSO drafts,
+# sent/outbound items, Outbox, Deleted Items etc. Filter non-inbound mail in your handler
+# (e.g. skip isDraft, or check parentFolderId / sender).
+# @name subscribeAll
+POST {{graph}}/subscriptions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "changeType": "created",
+  "notificationUrl": "{{notificationUrl}}",
+  "resource": "users/{{userid}}/messages",
+  "expirationDateTime": "{{$datetime iso8601 2 d}}",
+  "clientState": "graph-playground-secret"
+}
+
+### List subscriptions owned by this app
+GET {{graph}}/subscriptions
+Authorization: Bearer {{token}}
+
+### Renew last created Inbox subscription (swap subscribe -> subscribeAll for the all-mail one)
+PATCH {{graph}}/subscriptions/{{subscribe.response.body.id}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "expirationDateTime": "{{$datetime iso8601 2 d}}"
+}
+
+### Delete last created Inbox subscription (swap subscribe -> subscribeAll for the all-mail one)
+DELETE {{graph}}/subscriptions/{{subscribe.response.body.id}}
+Authorization: Bearer {{token}}

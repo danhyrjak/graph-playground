@@ -1,0 +1,15 @@
+{
+  "name": "graph-playground",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Throwaway prototype for the Entra admin consent flow and usage to generate application scoped MS Graph credentials and access the API through .http files",
+  "scripts": {
+    "start": "node --env-file=.env server.js",
+    "token": "node --env-file=.env token.js",
+    "users": "node --env-file=.env token.js /users",
+    "clear-history": "echo [] > ~/.rest-client/history.json"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}
