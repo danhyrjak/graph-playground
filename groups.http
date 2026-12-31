@@ -11,7 +11,7 @@
 #   Microsoft 365          create and edit    users only, no nesting
 #   Mail-enabled security  read only          manage in Exchange, can be nested there
 #   Distribution           read only          manage in Exchange, can be nested there
-# "Distribution list" and "distribution group" are the same thing.
+# "Distribution list" and "distribution group" are the same thing. See docs/group-types.md.
 
 @graph = https://graph.microsoft.com/v1.0
 @token = {{auth.response.body.access_token}}

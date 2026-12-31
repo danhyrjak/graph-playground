@@ -32,6 +32,17 @@ Do these early, as the results could change the design.
 - [ ] Find out whether `Mail.ReadBasic.All` is enough for notifications, or whether we need `Mail.Read`. Microsoft's pages disagree.
 - [ ] If notifications don't work, a delta query does work with limited access.
 
+## Group types
+
+From [group-types.md](./group-types.md). Use [groups.http](../groups.http) for the first one.
+
+- [ ] A shared mailbox can be added to a security group, and appears in the parent's nested members.
+- [ ] Reading a Microsoft 365 group's mailbox with `/users/{group ID}/messages` fails. Note the error code.
+- [ ] `Group-Conversation.Read.All` lets the app read a group's conversations, but not subscribe to them.
+- [ ] Adding someone to a distribution group by an alias adds their mailbox.
+- [ ] A mail flow rule using "The To box contains" catches email sent to a Microsoft 365 group, and can copy it to a shared mailbox.
+- [ ] A journal rule for all messages includes email sent to a Microsoft 365 group.
+
 ## Decisions
 
 - [ ] Can routing work from sender, recipient and subject alone, or does it need the body or attachments? This decides between `Mail.ReadBasic.All` and `Mail.Read`.
