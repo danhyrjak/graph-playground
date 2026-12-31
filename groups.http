@@ -1,0 +1,214 @@
+# Groups playground: nested groups and distribution lists.
+# Setup is the same as graph.http. Send "Get token" in THIS file first, as REST Client
+# doesn't share responses between files.
+#
+# Permissions (application): Group.ReadWrite.All covers the group requests, plus User.Read.All
+# for member details. WARNING: Group.ReadWrite.All can change or delete any group in the tenant
+# that Graph can manage, so use a test tenant.
+#
+# What Graph can do with each type of group:
+#   Security               create and edit    can contain users, shared mailboxes, security groups
+#   Microsoft 365          create and edit    users only, no nesting
+#   Mail-enabled security  read only          manage in Exchange, can be nested there
+#   Distribution           read only          manage in Exchange, can be nested there
+# "Distribution list" and "distribution group" are the same thing.
+
+@graph = https://graph.microsoft.com/v1.0
+@token = {{auth.response.body.access_token}}
+
+# Set these in .env (all are object IDs)
+@userid = {{$dotenv USER_ID}}
+@sharedid = {{$dotenv SHARED_MAILBOX_ID}}
+@distributionid = {{$dotenv DISTRIBUTION_GROUP_ID}}
+
+# Filled in by the two create requests. After restarting VS Code, use "Find the playground
+# groups" and paste the IDs here instead.
+@parentid = {{createParent.response.body.id}}
+@childid = {{createChild.response.body.id}}
+
+### ========== Auth ==========
+
+### Get token
+# @name auth
+POST https://login.microsoftonline.com/{{$dotenv TENANT_ID}}/oauth2/v2.0/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials
+&client_id={{$dotenv CLIENT_ID}}
+&client_secret={{$dotenv CLIENT_SECRET}}
+&scope=https://graph.microsoft.com/.default
+
+### ========== 1. Create two security groups ==========
+
+### Create parent group
+# @name createParent
+POST {{graph}}/groups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "graph-playground parent",
+  "mailNickname": "graph-playground-parent",
+  "mailEnabled": false,
+  "securityEnabled": true,
+  "groupTypes": []
+}
+
+### Create child group
+# @name createChild
+POST {{graph}}/groups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "graph-playground child",
+  "mailNickname": "graph-playground-child",
+  "mailEnabled": false,
+  "securityEnabled": true,
+  "groupTypes": []
+}
+
+### Find the playground groups
+GET {{graph}}/groups
+    ?$select=id,displayName,createdDateTime
+    &$filter=startswith(displayName,'graph-playground')
+Authorization: Bearer {{token}}
+
+### ========== 2. Add members ==========
+# A mailbox is added through its user account, so user and shared mailboxes work the same way.
+# Success is 204. A 400 or 404 straight after creating a group may just be replication: retry.
+
+### Add user mailbox to child
+POST {{graph}}/groups/{{childid}}/members/$ref
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "@odata.id": "{{graph}}/directoryObjects/{{userid}}"
+}
+
+### Add shared mailbox to child
+POST {{graph}}/groups/{{childid}}/members/$ref
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "@odata.id": "{{graph}}/directoryObjects/{{sharedid}}"
+}
+
+### Nest child inside parent
+POST {{graph}}/groups/{{parentid}}/members/$ref
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "@odata.id": "{{graph}}/directoryObjects/{{childid}}"
+}
+
+### Add shared mailbox directly to parent (optional: compare direct and nested membership)
+POST {{graph}}/groups/{{parentid}}/members/$ref
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "@odata.id": "{{graph}}/directoryObjects/{{sharedid}}"
+}
+
+### ========== 3. Compare direct and nested membership ==========
+
+### Direct members of parent: shows the child group, not the mailboxes inside it
+GET {{graph}}/groups/{{parentid}}/members?$select=id,displayName,mail
+Authorization: Bearer {{token}}
+
+### Direct members of child
+GET {{graph}}/groups/{{childid}}/members?$select=id,displayName,mail
+Authorization: Bearer {{token}}
+
+### All members of parent, including nested: the child group and its mailboxes
+GET {{graph}}/groups/{{parentid}}/transitiveMembers?$select=id,displayName,mail
+Authorization: Bearer {{token}}
+
+### All members of parent, users and shared mailboxes only
+GET {{graph}}/groups/{{parentid}}/transitiveMembers/microsoft.graph.user
+    ?$count=true
+    &$select=id,displayName,mail,accountEnabled
+Authorization: Bearer {{token}}
+ConsistencyLevel: eventual
+
+### Groups the user is directly in: child only
+GET {{graph}}/users/{{userid}}/memberOf?$select=id,displayName
+Authorization: Bearer {{token}}
+
+### Groups the user is in, including through nesting: child and parent
+GET {{graph}}/users/{{userid}}/transitiveMemberOf?$select=id,displayName
+Authorization: Bearer {{token}}
+
+### ========== 4. Remove members ==========
+# WARNING: keep the /$ref on the end. Without it, Graph deletes the user or group itself
+# (if the app has permission), not just the membership.
+
+### Remove user mailbox from child
+DELETE {{graph}}/groups/{{childid}}/members/{{userid}}/$ref
+Authorization: Bearer {{token}}
+
+### Remove shared mailbox from child
+DELETE {{graph}}/groups/{{childid}}/members/{{sharedid}}/$ref
+Authorization: Bearer {{token}}
+
+### Un-nest child from parent
+DELETE {{graph}}/groups/{{parentid}}/members/{{childid}}/$ref
+Authorization: Bearer {{token}}
+
+### ========== 5. Distribution lists (read only in Graph) ==========
+# Create and nest them in Exchange Online PowerShell, then read them back below:
+#   Connect-ExchangeOnline
+#   New-DistributionGroup -Name "Playground DL parent"
+#   New-DistributionGroup -Name "Playground DL child"
+#   Add-DistributionGroupMember -Identity "Playground DL child" -Member "support@contoso.com"
+#   Add-DistributionGroupMember -Identity "Playground DL parent" -Member "Playground DL child"
+# Add -Type Security to New-DistributionGroup for a mail-enabled security group.
+# Dynamic distribution groups don't appear in Graph at all.
+
+### List distribution groups
+GET {{graph}}/groups
+    ?$count=true
+    &$select=id,displayName,mail,mailEnabled,securityEnabled,groupTypes
+    &$filter=mailEnabled eq true and securityEnabled eq false and NOT groupTypes/any(c:c eq 'Unified')
+Authorization: Bearer {{token}}
+ConsistencyLevel: eventual
+
+### List mail-enabled security groups
+GET {{graph}}/groups
+    ?$count=true
+    &$select=id,displayName,mail,mailEnabled,securityEnabled,groupTypes
+    &$filter=mailEnabled eq true and securityEnabled eq true and NOT groupTypes/any(c:c eq 'Unified')
+Authorization: Bearer {{token}}
+ConsistencyLevel: eventual
+
+### Direct members of distribution group
+GET {{graph}}/groups/{{distributionid}}/members?$select=id,displayName,mail
+Authorization: Bearer {{token}}
+
+### All members of distribution group, including nested
+GET {{graph}}/groups/{{distributionid}}/transitiveMembers?$select=id,displayName,mail
+Authorization: Bearer {{token}}
+
+### Try adding a user to a distribution group (expect an error: Graph can't manage these)
+POST {{graph}}/groups/{{distributionid}}/members/$ref
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "@odata.id": "{{graph}}/directoryObjects/{{userid}}"
+}
+
+### ========== 6. Clean up ==========
+# Deletes the groups only, not their members. Security groups can be restored for 30 days.
+
+### Delete child group
+DELETE {{graph}}/groups/{{childid}}
+Authorization: Bearer {{token}}
+
+### Delete parent group
+DELETE {{graph}}/groups/{{parentid}}
+Authorization: Bearer {{token}}

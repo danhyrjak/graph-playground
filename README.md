@@ -41,6 +41,8 @@ In `.env`, set:
 
 Open [graph.http](./graph.http) and click **Send Request** on "Get token", then on any other request. Get a new token when it expires, after about an hour.
 
+To try nested groups and distribution lists, use [groups.http](./groups.http) in the same way. It creates and deletes groups, so it needs `Group.ReadWrite.All`.
+
 > **Warning:** REST Client saves sent requests, including the client secret, in `~/.rest-client/history.json`. Run `npm run clear-history` to wipe it. The file is shared by all your VS Code projects, so this clears the history for all of them.
 
 ### From the terminal
