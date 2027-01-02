@@ -6,6 +6,7 @@ const { AzureCliCredential } = require('@azure/identity');
 const { EventHubConsumerClient, earliestEventPosition, latestEventPosition } = require('@azure/event-hubs');
 
 const { NOTIFICATION_URL = '' } = process.env;
+const CONSUMER_GROUP = 'graph-playground';
 
 function fail(message) {
   console.error(message);
@@ -41,7 +42,7 @@ async function main() {
   const all = process.argv.includes('--all');
 
   const client = new EventHubConsumerClient(
-    EventHubConsumerClient.defaultConsumerGroupName, host, hubName, new AzureCliCredential({ tenantId }));
+    CONSUMER_GROUP, host, hubName, new AzureCliCredential({ tenantId }));
 
   // Fails here if the settings are wrong, rather than retrying forever in subscribe.
   const { name, partitionIds } = await client.getEventHubProperties();

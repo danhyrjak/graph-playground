@@ -67,8 +67,9 @@ npm run -s token -- '/groups?$top=5'  # call any other Graph path (this one need
 
 1. On the event hub, give the **Microsoft Graph Change Tracking** service principal the **Azure Event Hubs Data Sender** role. See [Microsoft's guide](https://learn.microsoft.com/en-us/graph/change-notifications-delivery-event-hubs).
 2. Give your own account the **Azure Event Hubs Data Receiver** role on the event hub, and sign in with `az login`. Being an Owner of the subscription isn't enough. No SAS key is needed.
-3. In `.env`, set `NOTIFICATION_URL` in the `EventHub:` format.
-4. Start the reader, then create a subscription and make some changes with [groups.http](./groups.http):
+3. Add a consumer group called `graph-playground` to the event hub.
+4. In `.env`, set `NOTIFICATION_URL` in the `EventHub:` format.
+5. Start the reader, then create a subscription and make some changes with [groups.http](./groups.http):
 
 ```bash
 npm install
