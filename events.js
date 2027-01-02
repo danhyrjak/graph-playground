@@ -1,9 +1,11 @@
 // THROWAWAY PROTOTYPE: prints Graph change notifications as they arrive in an Azure Event Hub.
+// Signs in with the Azure CLI, so run az login first.
 // npm run events             prints new events until Ctrl+C
 // npm run events -- --all    starts with the events still held in the hub
+const { AzureCliCredential } = require('@azure/identity');
 const { EventHubConsumerClient, earliestEventPosition, latestEventPosition } = require('@azure/event-hubs');
 
-const { EVENT_HUB_CONNECTION_STRING, EVENT_HUB_NAME } = process.env;
+const { NOTIFICATION_URL = '' } = process.env;
 
 function fail(message) {
   console.error(message);
@@ -32,12 +34,14 @@ function printEvent(event, partitionId) {
 }
 
 async function main() {
-  if (!EVENT_HUB_CONNECTION_STRING) fail('Missing in .env: EVENT_HUB_CONNECTION_STRING');
+  // The same URL tells Graph where to send events, so it has everything needed to read them.
+  const match = /^EventHub:https:\/\/([^/]+)\/eventhubname\/([^/?]+)\?tenantId=([^&]+)$/i.exec(NOTIFICATION_URL);
+  if (!match) fail('NOTIFICATION_URL in .env must be an Event Hubs URL. See .env.example');
+  const [, host, hubName, tenantId] = match;
   const all = process.argv.includes('--all');
 
-  const args = [EventHubConsumerClient.defaultConsumerGroupName, EVENT_HUB_CONNECTION_STRING];
-  if (EVENT_HUB_NAME) args.push(EVENT_HUB_NAME); // not needed if the string has an EntityPath
-  const client = new EventHubConsumerClient(...args);
+  const client = new EventHubConsumerClient(
+    EventHubConsumerClient.defaultConsumerGroupName, host, hubName, new AzureCliCredential({ tenantId }));
 
   // Fails here if the settings are wrong, rather than retrying forever in subscribe.
   const { name, partitionIds } = await client.getEventHubProperties();

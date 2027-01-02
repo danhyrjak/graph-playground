@@ -15,6 +15,7 @@
     "node": ">=26"
   },
   "dependencies": {
-    "@azure/event-hubs": "^6.0.4"
+    "@azure/event-hubs": "^6.0.4",
+    "@azure/identity": "^4.14.1"
   }
 }
