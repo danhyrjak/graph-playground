@@ -8,9 +8,13 @@
     "start": "node --env-file=.env server.js",
     "token": "node --env-file=.env token.js",
     "users": "node --env-file=.env token.js /users",
+    "events": "node --env-file=.env events.js",
     "clear-history": "echo [] > ~/.rest-client/history.json"
   },
   "engines": {
     "node": ">=26"
+  },
+  "dependencies": {
+    "@azure/event-hubs": "^6.0.4"
   }
 }

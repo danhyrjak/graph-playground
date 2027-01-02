@@ -5,7 +5,7 @@ A throwaway prototype in two parts:
 1. **Admin consent flow:** a small web app that lets an admin of another tenant grant a multi tenant Entra app registration access to their Microsoft Graph data. The flow is button → Entra admin consent → back to `/callback` with the tenant ID.
 2. **Graph playground:** once a tenant has consented, query its Graph data as the app, either from VS Code with the [.http files](#from-vs-code) and the [REST Client](https://marketplace.visualstudio.com/items?itemName=humao.rest-client) extension, or from the terminal with [token.js](./token.js).
 
-Needs Node 26 (see [.nvmrc](./.nvmrc)). There are no dependencies to install.
+Needs Node 26 (see [.nvmrc](./.nvmrc)). Only the [event hub reader](#read-change-notifications) has a dependency: run `npm install` before using it.
 
 ## 1. Admin consent flow
 
@@ -60,6 +60,23 @@ npm run -s token                      # print an access token
 npm run -s users                      # list users (needs User.Read.All)
 npm run -s token -- '/groups?$top=5'  # call any other Graph path (this one needs Group.Read.All)
 ```
+
+### Read change notifications
+
+[events.js](./events.js) prints the change notifications that Graph sends to an Azure Event Hub, including which members were added or removed.
+
+1. On the event hub, give the **Microsoft Graph Change Tracking** service principal the **Azure Event Hubs Data Sender** role. See [Microsoft's guide](https://learn.microsoft.com/en-us/graph/change-notifications-delivery-event-hubs).
+2. Add a shared access policy to the event hub with only **Listen** ticked, and copy its connection string.
+3. In `.env`, set `NOTIFICATION_URL` (the `EventHub:` format) and `EVENT_HUB_CONNECTION_STRING`.
+4. Start the reader, then create a subscription and make some changes with [groups.http](./groups.http):
+
+```bash
+npm install
+npm run events             # new events only
+npm run events -- --all    # start with the events still held in the hub
+```
+
+Graph sends a test event starting "Validation:" when you create a subscription. You don't need to reply to it.
 
 ## Docs
 
