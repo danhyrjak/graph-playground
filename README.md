@@ -42,7 +42,7 @@ In `.env`, set:
 | File | What it does |
 |---|---|
 | [graph.http](./graph.http) | Lists users, groups and tenant details, finds user and shared mailboxes, reads messages, and creates, renews and deletes change notification subscriptions |
-| [groups.http](./groups.http) | Creates security groups, adds user and shared mailboxes, nests one group in another, and compares direct and nested members. Also reads distribution groups, which Graph can't edit |
+| [groups.http](./groups.http) | Creates security groups, adds user and shared mailboxes, nests one group in another, and compares direct and nested members. Also reads distribution groups, which Graph can't edit, and monitors membership changes across all groups |
 
 1. Fill in the settings for that file in `.env`. [.env.example](./.env.example) explains each one.
 2. Open the file and click **Send Request** on "Get token", then on any other request. Each file needs its own token, which expires after about an hour.

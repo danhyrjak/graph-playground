@@ -1,4 +1,4 @@
-# Groups playground: nested groups and distribution lists.
+# Groups playground: nested groups, distribution lists and monitoring membership changes.
 # Setup is the same as graph.http. Send "Get token" in THIS file first, as REST Client
 # doesn't share responses between files.
 #
@@ -20,11 +20,16 @@
 @userid = {{$dotenv USER_ID}}
 @sharedid = {{$dotenv SHARED_MAILBOX_ID}}
 @distributionid = {{$dotenv DISTRIBUTION_GROUP_ID}}
+# Where change notifications are sent (a URL, not an ID)
+@notificationUrl = {{$dotenv NOTIFICATION_URL}}
 
 # Filled in by the two create requests. After restarting VS Code, use "Find the playground
 # groups" and paste the IDs here instead.
 @parentid = {{createParent.response.body.id}}
 @childid = {{createChild.response.body.id}}
+
+# The group ID from a change notification (section 6). Defaults to child.
+@changedid = {{childid}}
 
 ### ========== Auth ==========
 
@@ -202,7 +207,109 @@ Content-Type: application/json
   "@odata.id": "{{graph}}/directoryObjects/{{userid}}"
 }
 
-### ========== 6. Clean up ==========
+### ========== 6. Monitor membership changes across the tenant ==========
+# One subscription to /groups covers every group, and membership changes arrive as "updated".
+# It doesn't report nested (transitive) changes as such. Graph has no subscription for those:
+#   - Adding a user to child should notify for child only, not for parent.
+#   - Nesting child in parent should notify for parent, with child's ID as the new member, not
+#     one entry per mailbox inside it.
+# So when a group changes, look up the groups it is nested in: they are affected too.
+#
+# A membership notification should look like this (from a blog post that subscribed to
+# /groups/{id}/members. Microsoft doesn't document it, so check that /groups does the same):
+#   "changeType": "updated",
+#   "resource": "Groups/<group ID>",
+#   "resourceData": {
+#     "id": "<group ID>",
+#     "members@delta": [
+#       { "id": "<added member ID>" },
+#       { "id": "<removed member ID>", "@removed": "deleted" }
+#     ]
+#   }
+# Other changes, such as a rename, also arrive as "updated".
+#
+# To try it: set NOTIFICATION_URL in .env, subscribe, get a delta starting point, then resend the
+# add and remove requests in sections 2 and 4. Microsoft gives no delivery time for groups.
+
+### Subscribe to changes in all groups (Group.Read.All). Max just under 29 days.
+# "created" isn't supported for groups: "updated" covers create, update and soft delete, and
+# "deleted" means permanently deleted. Limit: 100 group subscriptions per app per tenant, so
+# one subscription per group won't scale.
+# @name subscribeGroups
+POST {{graph}}/subscriptions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "changeType": "updated,deleted",
+  "notificationUrl": "{{notificationUrl}}",
+  "resource": "/groups",
+  "expirationDateTime": "{{$datetime iso8601 28 d}}",
+  "clientState": "graph-playground-secret"
+}
+
+### Subscribe to one group's direct members only (optional: compare the notifications)
+# @name subscribeParentMembers
+POST {{graph}}/subscriptions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "changeType": "updated,deleted",
+  "notificationUrl": "{{notificationUrl}}",
+  "resource": "/groups/{{parentid}}/members",
+  "expirationDateTime": "{{$datetime iso8601 1 d}}",
+  "clientState": "graph-playground-secret"
+}
+
+### After a notification: find every group the changed group is nested in
+# Returns parent when child changed. Then re-read transitiveMembers (section 3) for the changed
+# group and each group listed here, and compare with your saved copy. Don't assume a removed
+# member has lost access: they may still be in the group by another route.
+# A deleted group may no longer show its parents, so save the nesting as well.
+# Microsoft lists GroupMember.ReadBasic.All as the least permission for this request.
+GET {{graph}}/groups/{{changedid}}/transitiveMemberOf/microsoft.graph.group
+    ?$count=true
+    &$select=id,displayName
+Authorization: Bearer {{token}}
+ConsistencyLevel: eventual
+
+### Delta: get a starting point, without listing existing groups
+# Delta catches up on anything the notifications missed. It also reports direct members only,
+# and doesn't report members lost because the user or group itself was deleted.
+# @name deltaStart
+GET {{graph}}/groups/delta?$select=id,displayName,members&$deltatoken=latest
+Authorization: Bearer {{token}}
+
+### Delta: get all group changes since the starting point
+# Look for members@delta. If the response has an @odata.nextLink, there are more pages.
+# A real app saves the new @odata.deltaLink each time. They expire after 7 days, and then you
+# need a full sync. Changes can take a while to appear, and can appear more than once.
+GET {{deltaStart.response.body.$['`@odata.deltaLink']}}
+Authorization: Bearer {{token}}
+
+### List subscriptions owned by this app
+GET {{graph}}/subscriptions
+Authorization: Bearer {{token}}
+
+### Renew the all groups subscription
+PATCH {{graph}}/subscriptions/{{subscribeGroups.response.body.id}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "expirationDateTime": "{{$datetime iso8601 28 d}}"
+}
+
+### Delete the all groups subscription
+DELETE {{graph}}/subscriptions/{{subscribeGroups.response.body.id}}
+Authorization: Bearer {{token}}
+
+### Delete the one group subscription
+DELETE {{graph}}/subscriptions/{{subscribeParentMembers.response.body.id}}
+Authorization: Bearer {{token}}
+
+### ========== 7. Clean up ==========
 # Deletes the groups only, not their members. Security groups can be restored for 30 days.
 
 ### Delete child group

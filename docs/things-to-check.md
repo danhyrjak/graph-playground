@@ -43,6 +43,16 @@ From [group-types.md](./group-types.md). Use [groups.http](../groups.http) for t
 - [ ] A mail flow rule using "The To box contains" catches email sent to a Microsoft 365 group, and can copy it to a shared mailbox.
 - [ ] A journal rule for all messages includes email sent to a Microsoft 365 group.
 
+## Monitoring group membership
+
+Use section 6 of [groups.http](../groups.http).
+
+- [ ] A subscription to `/groups` sends a notification when a member is added or removed, and it includes `members@delta`. Microsoft doesn't document this.
+- [ ] Adding a user to the child group sends a notification for the child only, not the parent.
+- [ ] Nesting the child in the parent sends a notification for the parent, with the child's ID.
+- [ ] Changes made in Exchange to distribution and mail-enabled security groups also send notifications. Note how long they take.
+- [ ] Deleting a user, or a nested group, that is a member: find out whether its parent groups send a notification.
+
 ## Decisions
 
 - [ ] Can routing work from sender, recipient and subject alone, or does it need the body or attachments? This decides between `Mail.ReadBasic.All` and `Mail.Read`.
